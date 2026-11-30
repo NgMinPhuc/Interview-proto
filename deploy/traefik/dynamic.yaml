@@ -1,0 +1,112 @@
+# Traefik v3 dynamic configuration (ADR-0002, ADR-0005)
+# Routes gRPC-Web traffic from browser to internal h2c gRPC microservices.
+#
+# SECURITY:
+# - Only ai.AdminService is exposed for the AI service;
+#   ai.SessionService and ai.KnowledgeService remain strictly internal.
+# - Internal-only RPCs on public services (IssueServiceToken, GetJwks,
+#   PurgeUser, PushSessionEvidence, GetProfile) are explicitly blocked at the
+#   edge router so they can never be invoked from the public internet.
+# - Production EC2 TLS: switch routers below from `web` to `websecure`,
+#   add `tls: { certResolver: letsencrypt }`, and restrict `allowOrigins`
+#   from `*` to your explicit frontend origin(s).
+http:
+  middlewares:
+    # Configures non-origin CORS headers (methods, allowed/exposed headers,
+    # preflight cache, Vary). accessControlAllowOriginList is intentionally
+    # omitted here because Traefik's grpcWeb middleware sets
+    # Access-Control-Allow-Origin from allowOrigins; setting both would emit
+    # duplicate Access-Control-Allow-Origin headers and break browser CORS.
+    cors:
+      headers:
+        accessControlAllowMethods:
+          - POST
+          - OPTIONS
+        accessControlAllowHeaders:
+          - authorization
+          - content-type
+          - x-grpc-web
+          - x-user-agent
+          - x-request-id
+          - grpc-timeout
+        accessControlExposeHeaders:
+          - grpc-status
+          - grpc-message
+          - grpc-status-details-bin
+          - x-request-id
+        accessControlMaxAge: 86400
+        addVaryHeader: true
+
+    grpc-web:
+      grpcWeb:
+        # SECURITY: Replace "*" with explicit frontend origin(s) in production
+        # (e.g., "https://app.example.com").
+        allowOrigins:
+          - "*"
+
+  routers:
+    identity-grpc-web:
+      entryPoints:
+        - web
+        # Production EC2 TLS: replace `web` with `websecure` and uncomment tls:
+      # tls:
+      #   certResolver: letsencrypt
+      rule: "PathPrefix(`/identity.IdentityService/`) && !PathPrefix(`/identity.IdentityService/IssueServiceToken`) && !PathPrefix(`/identity.IdentityService/GetJwks`)"
+      middlewares:
+        - cors
+        - grpc-web
+      service: identity-svc
+
+    interview-grpc-web:
+      entryPoints:
+        - web
+      # tls:
+      #   certResolver: letsencrypt
+      rule: "PathPrefix(`/interview.InterviewService/`) && !PathPrefix(`/interview.InterviewService/PurgeUser`)"
+      middlewares:
+        - cors
+        - grpc-web
+      service: interview-svc
+
+    cv-grpc-web:
+      entryPoints:
+        - web
+      # tls:
+      #   certResolver: letsencrypt
+      rule: "PathPrefix(`/cv.CvService/`) && !PathPrefix(`/cv.CvService/PurgeUser`) && !PathPrefix(`/cv.CvService/PushSessionEvidence`) && !PathPrefix(`/cv.CvService/GetProfile`)"
+      middlewares:
+        - cors
+        - grpc-web
+      service: cv-svc
+
+    ai-admin-grpc-web:
+      entryPoints:
+        - web
+      # tls:
+      #   certResolver: letsencrypt
+      rule: "PathPrefix(`/ai.AdminService/`)"
+      middlewares:
+        - cors
+        - grpc-web
+      service: ai-svc
+
+  services:
+    identity-svc:
+      loadBalancer:
+        servers:
+          - url: "h2c://identity:8101"
+
+    interview-svc:
+      loadBalancer:
+        servers:
+          - url: "h2c://interview:8102"
+
+    ai-svc:
+      loadBalancer:
+        servers:
+          - url: "h2c://ai:8103"
+
+    cv-svc:
+      loadBalancer:
+        servers:
+          - url: "h2c://cv:8104"
