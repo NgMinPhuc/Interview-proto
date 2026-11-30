@@ -70,7 +70,7 @@ jobs:
           pr_comment: false
 
   breaking:
-    name: buf breaking (vs base)
+    name: buf breaking (vs main)
     needs: detect
     if: github.event_name == 'pull_request' && needs.detect.outputs.buf == 'true'
     runs-on: ubuntu-latest
@@ -80,24 +80,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The base branch has nothing to compare against until it contains buf.yaml.
-      - id: base
-        env:
-          BASE_REF: ${{ github.base_ref }}
+      # Compare against origin/main (the released contract); skip cleanly until main has buf.yaml.
+      - id: main
         run: |
-          if git cat-file -e "origin/${BASE_REF}:buf.yaml" 2>/dev/null; then
+          if git cat-file -e "origin/main:buf.yaml" 2>/dev/null; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::origin/${BASE_REF} has no buf.yaml yet; skipping breaking check"
+            echo "::notice::origin/main has no buf.yaml yet; skipping breaking check"
           fi
-      - if: steps.base.outputs.present == 'true'
+      - if: steps.main.outputs.present == 'true'
         uses: bufbuild/buf-action@v1
         with:
-          format: false
-          lint: false
-          breaking: true
-          pr_comment: false
+          setup_only: true
+      - if: steps.main.outputs.present == 'true'
+        name: Check breaking changes against origin/main
+        run: buf breaking --against '.git#ref=refs/remotes/origin/main'
 
   generate:
     name: buf generate (dry run)
@@ -145,6 +143,32 @@ jobs:
           go mod init github.com/NgMinPhuc/Interview-proto
           go mod tidy
           go build ./gen/go/...
+      - name: Compile Go consumer with go_package_prefix override
+        run: |
+          consumer_dir="$(mktemp -d)"
+          consumer_cfg="${consumer_dir}/buf.gen.yaml"
+          cat <<'EOF' > "$consumer_cfg"
+          version: v2
+          managed:
+            enabled: true
+            override:
+              - file_option: go_package_prefix
+                value: github.com/example/interview-service/gen/proto
+          plugins:
+            - remote: buf.build/protocolbuffers/go:v1.36.12
+              out: gen/proto
+              opt:
+                - paths=source_relative
+            - remote: buf.build/grpc/go:v1.5.1
+              out: gen/proto
+              opt:
+                - paths=source_relative
+          EOF
+          buf generate --template "$consumer_cfg" --output "$consumer_dir"
+          cd "$consumer_dir"
+          go mod init github.com/example/interview-service
+          go mod tidy
+          go build ./gen/proto/...
       - name: Import generated Python modules
         run: |
           python3 -m venv .venv
@@ -191,4 +215,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: docker compose -f deploy/compose.yaml config -q
+      - name: Validate compose profiles
+        run: |
+          docker compose -f deploy/compose.yaml --profile infra config -q
+          docker compose -f deploy/compose.yaml --profile full config -q

@@ -8,10 +8,10 @@ Single source of truth for the platform's gRPC/Protobuf contracts (ADR-0005), se
 |---|---|
 | `proto/` | Protobuf/gRPC contracts (`common`, `identity`, `interview`, `ai`, `cv`) |
 | `taxonomy/` | Seed skills taxonomy (`skills.yaml`) and deterministic generator (`generate_skills.py`) |
-| `deploy/` | Shared Docker Compose (`compose.yaml`), Traefik v3 routing (`traefik/`), ParadeDB init SQL (`postgres/`) |
+| `deploy/` | Shared Docker Compose (`compose.yaml`), `.env.example`, Traefik v3 (`traefik/`), ParadeDB SQL (`postgres/`) |
 | `buf.yaml` | Buf v2 module, lint (`STANDARD` minus `PACKAGE_VERSION_SUFFIX`), and breaking (`FILE`) rules |
-| `buf.gen.yaml` | Remote plugin config generating Go, Java, Python, and TypeScript stubs into `gen/` (gitignored) |
-| `Makefile` | Local workflow targets (`lint`, `format`, `format-check`, `breaking`, `generate`, `compose-check`, `check`) |
+| `buf.gen.yaml` | Repo-local verification config generating Go, Java, Python, and TypeScript stubs into `gen/` (gitignored) |
+| `Makefile` | Local targets (`lint`, `format`, `format-check`, `breaking`, `generate`, `compose-check`, `check`) |
 
 ## Services & Exposure
 
@@ -27,26 +27,44 @@ Four microservices communicate over internal h2c gRPC; Traefik v3 translates bro
 
 ## Consumer Code Generation
 
-Consumers (`Identity-service` Java, `Interview-service` Go, `AI-service` Python, `CV-service` Python, `Interview-client` TypeScript) generate stubs with their own `buf.gen.yaml` directly from a git branch or tag:
+Each consumer maintains its own `buf.gen.yaml` and generates stubs from a release tag (recommended) or `dev`:
 
 ```bash
-# Pin to a release tag (recommended) or track dev
-buf generate https://github.com/NgMinPhuc/Interview-proto.git#tag=v0.1.0
-buf generate https://github.com/NgMinPhuc/Interview-proto.git#branch=dev
+buf generate https://github.com/NgMinPhuc/Interview-proto.git#tag=v0.1.0  # or #branch=dev
 ```
 
-To generate all four language targets locally into `gen/` (gitignored) for verification:
+**Go (`Interview-service`)** — enable managed mode with `go_package_prefix` set to the consumer's Go module so `go build` resolves `common` imports without `Interview-proto` publishing a Go module:
 
-```bash
-make generate
+```yaml
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/NgMinPhuc/Interview-service/gen/proto
+plugins:
+  - remote: buf.build/protocolbuffers/go:v1.36.12
+    out: gen/proto
+    opt: [paths=source_relative]
+  - remote: buf.build/grpc/go:v1.5.1
+    out: gen/proto
+    opt: [paths=source_relative]
 ```
+
+**Other consumers** (`version: v2`, `managed.enabled: false`; see `buf.gen.yaml` for exact pins):
+
+| Consumer | Remote Plugins | Output / Opts |
+|---|---|---|
+| `Identity-service` (Java) | `protocolbuffers/java:v36.2`, `grpc/java:v1.71.0` | `out: build/generated/proto` |
+| `AI-service`, `CV-service` (Python) | `protocolbuffers/python:v35.1`, `protocolbuffers/pyi:v35.1`, `grpc/python:v1.71.0` | `out: src/gen` |
+| `Interview-client` (TS, protobuf-es) | `bufbuild/es:v2.17.0` | `out: src/gen`, `opt: [target=ts]` |
 
 ## Quick Commands
 
 ```bash
-make lint                                        # Run buf lint
-make format                                      # Format .proto files in place
-make generate                                    # Generate Go/Java/Python/TS stubs into gen/
-make check                                       # Run format-check, lint, generate, compose-check
-docker compose -f deploy/compose.yaml config -q  # Validate Compose config directly
+make check                                                     # format-check, lint, generate, compose-check
+make lint && make format                                       # lint or format .proto files in place
+make generate                                                  # verify all 4 targets locally into gen/
+cp deploy/.env.example deploy/.env                             # configure local env (override secrets in prod)
+docker compose -f deploy/compose.yaml --profile infra up -d    # local infra-only dev
 ```

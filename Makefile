@@ -28,7 +28,8 @@ generate: ## Generate Go, Java, Python, and TypeScript stubs into gen/
 	$(BUF) generate
 
 compose-check: ## Validate Docker Compose configuration
-	docker compose -f $(COMPOSE_FILE) config --quiet
+	docker compose -f $(COMPOSE_FILE) --profile infra config --quiet
+	docker compose -f $(COMPOSE_FILE) --profile full config --quiet
 
 clean: ## Remove generated stubs
 	rm -rf gen

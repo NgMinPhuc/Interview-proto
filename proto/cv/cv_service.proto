@@ -16,8 +16,14 @@ service CvService {
   // and embeds passages via AI-service.
   rpc UploadCv(UploadCvRequest) returns (UploadCvResponse);
 
+  // ListCvs returns a paginated list of the authenticated user's uploaded CVs.
+  rpc ListCvs(ListCvsRequest) returns (ListCvsResponse);
+
   // CreateJd parses a job description and extracts required skills and target level.
   rpc CreateJd(CreateJdRequest) returns (CreateJdResponse);
+
+  // ListJds returns a paginated list of the authenticated user's job descriptions.
+  rpc ListJds(ListJdsRequest) returns (ListJdsResponse);
 
   // GetProfile builds the CandidateProfile used to initialize an interview session.
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
@@ -58,6 +64,39 @@ enum SuggestionGuardStatus {
   SUGGESTION_GUARD_STATUS_DOWNGRADED_ROLE_CLAIM = 4;
 }
 
+// SuggestionStage indicates the streaming phase of a SuggestImprovements response.
+enum SuggestionStage {
+  SUGGESTION_STAGE_UNSPECIFIED = 0;
+  SUGGESTION_STAGE_GAP_ANALYSIS = 1;
+  SUGGESTION_STAGE_SUGGESTION = 2;
+  SUGGESTION_STAGE_COMPLETED = 3;
+}
+
+// CvPassagePreview is a frontend-facing CV passage without dense embedding vectors.
+message CvPassagePreview {
+  string passage_id = 1;
+  common.CvPassageType type = 2;
+  string text = 3;
+}
+
+// CvSummary is a lightweight summary of an uploaded CV for listing without raw content or embeddings.
+message CvSummary {
+  string cv_id = 1;
+  string label = 2;
+  CvFileFormat format = 3;
+  repeated common.SkillRef extracted_skills = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+// JdSummary is a lightweight summary of a job description for listing without raw text.
+message JdSummary {
+  string jd_id = 1;
+  string title = 2;
+  common.SkillLevel target_level = 3;
+  repeated common.JdSkill extracted_skills = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
 message UploadCvRequest {
   CvFileFormat format = 1;
   bytes file_content = 2;
@@ -68,8 +107,17 @@ message UploadCvRequest {
 message UploadCvResponse {
   string cv_id = 1;
   repeated common.SkillRef extracted_skills = 2;
-  repeated common.CvPassage passages = 3;
+  repeated CvPassagePreview passages = 3;
   google.protobuf.Timestamp created_at = 4;
+}
+
+message ListCvsRequest {
+  common.PageRequest page = 1;
+}
+
+message ListCvsResponse {
+  repeated CvSummary cvs = 1;
+  common.PageResponse page = 2;
 }
 
 message CreateJdRequest {
@@ -83,6 +131,15 @@ message CreateJdResponse {
   common.SkillLevel target_level = 2;
   repeated common.JdSkill extracted_skills = 3;
   google.protobuf.Timestamp created_at = 4;
+}
+
+message ListJdsRequest {
+  common.PageRequest page = 1;
+}
+
+message ListJdsResponse {
+  repeated JdSummary jds = 1;
+  common.PageResponse page = 2;
 }
 
 message GetProfileRequest {
@@ -125,7 +182,7 @@ message CvSuggestion {
 }
 
 message SuggestImprovementsResponse {
-  string stage = 1;
+  SuggestionStage stage = 1;
   CvSuggestion suggestion = 2;
   bool is_final = 3;
 }

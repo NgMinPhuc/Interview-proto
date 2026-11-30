@@ -67,6 +67,8 @@ service IdentityService {
   rpc SetRole(SetRoleRequest) returns (SetRoleResponse);
   // DisableUser disables a target user account and revokes active sessions.
   rpc DisableUser(DisableUserRequest) returns (DisableUserResponse);
+  // EnableUser re-enables a previously disabled user account.
+  rpc EnableUser(EnableUserRequest) returns (EnableUserResponse);
   // DeleteAccount deletes the authenticated user's account after password confirmation.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
   // GetJwks returns the active public JSON Web Key Set for JWT verification.
@@ -151,6 +153,14 @@ message DisableUserRequest {
 }
 
 message DisableUserResponse {
+  User user = 1;
+}
+
+message EnableUserRequest {
+  string user_id = 1;
+}
+
+message EnableUserResponse {
   User user = 1;
 }
 

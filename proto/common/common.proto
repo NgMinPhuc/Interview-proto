@@ -60,6 +60,16 @@ enum PolicyAction {
   POLICY_ACTION_END_SESSION = 6;
 }
 
+// GuardVerdict reports the input safety guard classification for a candidate answer.
+enum GuardVerdict {
+  GUARD_VERDICT_UNSPECIFIED = 0;
+  GUARD_VERDICT_PASS = 1;
+  GUARD_VERDICT_TOO_SHORT = 2;
+  GUARD_VERDICT_TOO_LONG = 3;
+  GUARD_VERDICT_OFF_TOPIC = 4;
+  GUARD_VERDICT_INJECTION = 5;
+}
+
 // PageRequest specifies cursor-based pagination parameters for list RPCs.
 message PageRequest {
   int32 page_size = 1;

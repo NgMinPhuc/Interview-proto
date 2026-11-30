@@ -16,15 +16,6 @@ enum SessionStatus {
   SESSION_STATUS_COMPLETED = 2;
 }
 
-// GuardStatus reports the input safety guard evaluation result for a candidate answer.
-enum GuardStatus {
-  GUARD_STATUS_UNSPECIFIED = 0;
-  GUARD_STATUS_PASSED = 1;
-  GUARD_STATUS_BLOCKED_LENGTH = 2;
-  GUARD_STATUS_BLOCKED_OFF_TOPIC = 3;
-  GUARD_STATUS_BLOCKED_INJECTION = 4;
-}
-
 // QuestionPrompt represents a grounded interview question presented to the candidate.
 message QuestionPrompt {
   string question_id = 1;
@@ -44,8 +35,9 @@ message TurnGrading {
   repeated common.NuggetEvidence nuggets = 3;
   repeated common.ChunkRef retrieved_sources = 4;
   common.SkillScore updated_score = 5;
-  string feedback_summary = 6;
-  GuardStatus guard_status = 7;
+  reserved 6;
+  reserved "feedback_summary";
+  common.GuardVerdict guard_verdict = 7;
 }
 
 // SkillScoreSummary provides a compact view of a skill's current mastery estimate in a session.
@@ -75,7 +67,8 @@ message SessionReport {
   SessionStatus status = 2;
   common.SkillLevel target_level = 3;
   double overall_score = 4;
-  string summary = 5;
+  reserved 5;
+  reserved "summary";
   repeated common.SkillReport skills = 6;
   repeated common.SkillRef out_of_kb_skills = 7;
   google.protobuf.Timestamp started_at = 8;
@@ -90,6 +83,8 @@ service InterviewService {
   rpc SubmitAnswer(SubmitAnswerRequest) returns (SubmitAnswerResponse);
   // EndSession concludes an active interview session and generates the final report.
   rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+  // GetSession retrieves the current state, active question, and skill scores of an interview session.
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
   // GetReport retrieves the evaluation report for a completed interview session.
   rpc GetReport(GetReportRequest) returns (GetReportResponse);
   // ListSessions returns a paginated list of interview sessions for the authenticated user.
@@ -101,8 +96,8 @@ service InterviewService {
 message StartSessionRequest {
   string cv_id = 1;
   string jd_id = 2;
-  common.SkillLevel target_level = 3;
-  int32 max_turns = 4;
+  reserved 3, 4;
+  reserved "target_level", "max_turns";
 }
 
 message StartSessionResponse {
@@ -124,7 +119,7 @@ message SubmitAnswerRequest {
 message SubmitAnswerResponse {
   string session_id = 1;
   SessionStatus status = 2;
-  GuardStatus guard_status = 3;
+  common.GuardVerdict guard_verdict = 3;
   TurnGrading grading = 4;
   QuestionPrompt next_question = 5;
   repeated SkillScoreSummary skill_scores = 6;
@@ -138,6 +133,25 @@ message EndSessionRequest {
 
 message EndSessionResponse {
   SessionReport report = 1;
+}
+
+message GetSessionRequest {
+  string session_id = 1;
+}
+
+message GetSessionResponse {
+  string session_id = 1;
+  string cv_id = 2;
+  string jd_id = 3;
+  common.SkillLevel target_level = 4;
+  SessionStatus status = 5;
+  int32 turn_count = 6;
+  // Unset when the session is completed.
+  QuestionPrompt current_question = 7;
+  repeated SkillScoreSummary skill_scores = 8;
+  repeated common.SkillRef out_of_kb_skills = 9;
+  google.protobuf.Timestamp started_at = 10;
+  google.protobuf.Timestamp completed_at = 11;
 }
 
 message GetReportRequest {
