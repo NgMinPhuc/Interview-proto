@@ -116,6 +116,12 @@ services:
       IDENTITY_GRPC_ADDR: identity:8101
       AI_GRPC_ADDR: ai:8103
       CV_GRPC_ADDR: cv:8104
+      APP_ENV: ${APP_ENV:-prod}
+      JWT_ISSUER: ${JWT_ISSUER:-identity-service}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-interview-platform}
+      # Service token for PushSessionEvidence (CV accepts SERVICE role only).
+      SERVICE_CLIENT_ID: ${INTERVIEW_SERVICE_CLIENT_ID:-interview-service}
+      SERVICE_CLIENT_SECRET: ${INTERVIEW_SERVICE_CLIENT_SECRET:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: interview-service
     depends_on:
@@ -162,7 +168,13 @@ services:
       IDENTITY_GRPC_ADDR: identity:8101
       AI_GRPC_ADDR: ai:8103
       SKILLS_TAXONOMY_PATH: /app/taxonomy/skills.yaml
-      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:-dev-insecure-32-byte-key-replace}
+      # No insecure fallback: CV refuses to start unless this is a valid 32-byte key.
+      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:-}
+      JWT_EXPECTED_ISSUER: ${JWT_ISSUER:-identity-service}
+      JWT_EXPECTED_AUDIENCE: ${JWT_AUDIENCE:-interview-platform}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-5.0}
+      SUGGEST_DAILY_LIMIT_PER_USER: ${SUGGEST_DAILY_LIMIT_PER_USER:-10}
+      BEDROCK_MODEL_ID: ${CV_BEDROCK_MODEL_ID:-anthropic.claude-haiku-5-5}
       AWS_REGION: ${AWS_REGION:-ap-southeast-1}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
