@@ -72,14 +72,32 @@ services:
     image: ${IDENTITY_IMAGE:-ghcr.io/ngminphuc/identity-service:dev}
     profiles: ["full"]
     environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       GRPC_PORT: "8101"
       DB_URL: jdbc:postgresql://paradedb:5432/identity
       DB_USER: identity_app
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-dev_identity_pw}
       INTERVIEW_GRPC_ADDR: interview:8102
       CV_GRPC_ADDR: cv:8104
+      JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private.pem
+      JWT_KEY_ID: ${JWT_KEY_ID:-identity-2026-11}
+      # BCrypt hashes; empty disables that service client (IssueServiceToken rejects it).
+      SERVICE_CLIENT_INTERVIEW_SECRET_HASH: ${SERVICE_CLIENT_INTERVIEW_SECRET_HASH:-}
+      SERVICE_CLIENT_CV_SECRET_HASH: ${SERVICE_CLIENT_CV_SECRET_HASH:-}
+      SERVICE_CLIENT_AI_SECRET_HASH: ${SERVICE_CLIENT_AI_SECRET_HASH:-}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      ADMIN_BOOTSTRAP_PASSWORD_HASH: ${ADMIN_BOOTSTRAP_PASSWORD_HASH:-}
+      ADMIN_BOOTSTRAP_DISPLAY_NAME: ${ADMIN_BOOTSTRAP_DISPLAY_NAME:-Administrator}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: identity-service
+    volumes:
+      - ./secrets/jwt_private.pem:/run/secrets/jwt_private.pem:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8001/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
     depends_on:
       paradedb:
         condition: service_healthy
