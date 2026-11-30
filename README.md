@@ -68,3 +68,13 @@ make generate                                                  # verify all 4 ta
 cp deploy/.env.example deploy/.env                             # configure local env (override secrets in prod)
 docker compose -f deploy/compose.yaml --profile infra up -d    # local infra-only dev
 ```
+
+## Deploy EC2
+
+1. Create `deploy/secrets/jwt_private.pem` with `Identity-service/scripts/gen-jwt-key.sh`; it is git-ignored and mounted read-only into `identity`.
+2. `cp deploy/.env.example deploy/.env`, replace every `[SECRET - MUST REPLACE IN PROD]`. Make BCrypt hashes with `Identity-service/scripts/hash-secret.sh` and keep them in single quotes.
+3. Images on GHCR are private. Log in with a PAT scoped only to `read:packages`; never write the token to a file:
+   ```bash
+   echo "$GHCR_PAT" | docker login ghcr.io -u <github-user> --password-stdin
+   ```
+4. `docker compose -f deploy/compose.yaml --profile full up -d`. `identity` reports healthy within 120s (`start_period`).

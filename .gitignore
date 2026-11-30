@@ -20,3 +20,7 @@ venv/
 # Local environment files
 .env
 .env.local
+
+# Deploy secrets (keep the directory, ignore its contents)
+deploy/secrets/*
+!deploy/secrets/.gitkeep
