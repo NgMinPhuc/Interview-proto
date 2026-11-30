@@ -25,7 +25,11 @@ service SessionService {
 message InitSessionRequest {
   string session_id = 1;
   common.CandidateProfile profile = 2;
+  // previously_asked_card_ids are card IDs asked in the candidate's prior sessions.
+  // AI merges these IDs into SessionState.asked_card_ids on initialization so prior-session
+  // cards are not repeated.
   repeated string previously_asked_card_ids = 3;
+  // Optional turn cap override for ablation/testing; 0 uses AI policy default (15 turns).
   int32 max_turns = 4;
 }
 
@@ -55,7 +59,7 @@ message TurnTraceSummary {
 
 message ConductTurnResponse {
   SessionState state = 1;
-  GuardVerdict guard_verdict = 2;
+  common.GuardVerdict guard_verdict = 2;
   string guard_message = 3;
   common.PolicyAction action = 4;
   repeated common.NuggetEvidence turn_evidences = 5;

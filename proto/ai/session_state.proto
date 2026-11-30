@@ -16,16 +16,6 @@ enum CardKind {
   CARD_KIND_DIAGNOSE = 3;
 }
 
-// GuardVerdict is the input guard classification for a candidate answer.
-enum GuardVerdict {
-  GUARD_VERDICT_UNSPECIFIED = 0;
-  GUARD_VERDICT_PASS = 1;
-  GUARD_VERDICT_TOO_SHORT = 2;
-  GUARD_VERDICT_TOO_LONG = 3;
-  GUARD_VERDICT_OFF_TOPIC = 4;
-  GUARD_VERDICT_INJECTION = 5;
-}
-
 // BetaParams stores the Beta(alpha, beta) posterior parameters for a skill.
 message BetaParams {
   double alpha = 1;
@@ -80,6 +70,9 @@ message SessionState {
   int32 total_turns = 9;
   int32 max_turns = 10;
   int32 consecutive_guard_blocks = 11;
+  // asked_card_ids tracks all cards asked in this session. During InitSession, AI merges
+  // InitSessionRequest.previously_asked_card_ids into asked_card_ids so prior-session cards
+  // are not repeated.
   repeated string asked_card_ids = 12;
   bool session_finished = 13;
   common.PolicyAction last_action = 14;
