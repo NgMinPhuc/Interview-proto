@@ -1,0 +1,42 @@
+# Traefik v3 static configuration (ADR-0005)
+# Local development uses HTTP on :80 (`web`) out of the box.
+# For production EC2 deployment with automatic Let's Encrypt TLS:
+#   1. Uncomment the HTTP->HTTPS redirection under `entryPoints.web`.
+#   2. Uncomment `certificatesResolvers.letsencrypt` below and set your email.
+#   3. Mount a persistent volume at `/letsencrypt` in `deploy/compose.yaml`.
+#   4. Update routers in `deploy/traefik/dynamic.yaml` to use `websecure`
+#      and `tls.certResolver: letsencrypt`.
+
+entryPoints:
+  web:
+    address: ":80"
+    # Production EC2 TLS: redirect all HTTP traffic to HTTPS
+    # http:
+    #   redirections:
+    #     entryPoint:
+    #       to: websecure
+    #       scheme: https
+    #       permanent: true
+  websecure:
+    address: ":443"
+
+# Production EC2 TLS (ACME / Let's Encrypt):
+# certificatesResolvers:
+#   letsencrypt:
+#     acme:
+#       email: ops@example.com
+#       storage: /letsencrypt/acme.json
+#       httpChallenge:
+#         entryPoint: web
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yaml
+    watch: true
+
+ping: {}
+
+log:
+  level: INFO
+
+accessLog: {}
