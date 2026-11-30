@@ -1,0 +1,221 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Gate: every other job is skipped (not failed) until the contract repo has buf.yaml.
+  detect:
+    name: Detect contents
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      buf: ${{ steps.d.outputs.buf }}
+      gen: ${{ steps.d.outputs.gen }}
+      compose: ${{ steps.d.outputs.compose }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: d
+        run: |
+          check() { [ -f "$2" ] && echo "$1=true" || echo "$1=false"; }
+          {
+            check buf buf.yaml
+            check gen buf.gen.yaml
+            check compose deploy/compose.yaml
+          } | tee -a "$GITHUB_OUTPUT"
+
+  format:
+    name: buf format
+    needs: detect
+    if: needs.detect.outputs.buf == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bufbuild/buf-action@v1
+        with:
+          format: true
+          lint: false
+          breaking: false
+          pr_comment: false
+
+  lint:
+    name: buf lint
+    needs: detect
+    if: needs.detect.outputs.buf == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bufbuild/buf-action@v1
+        with:
+          format: false
+          lint: true
+          breaking: false
+          pr_comment: false
+
+  breaking:
+    name: buf breaking (vs main)
+    needs: detect
+    if: github.event_name == 'pull_request' && needs.detect.outputs.buf == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Compare against origin/main (the released contract); skip cleanly until main has buf.yaml.
+      - id: main
+        run: |
+          if git cat-file -e "origin/main:buf.yaml" 2>/dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::origin/main has no buf.yaml yet; skipping breaking check"
+          fi
+      - if: steps.main.outputs.present == 'true'
+        uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - if: steps.main.outputs.present == 'true'
+        name: Check breaking changes against origin/main
+        run: buf breaking --against '.git#ref=refs/remotes/origin/main'
+
+  generate:
+    name: buf generate (dry run)
+    needs: detect
+    if: needs.detect.outputs.buf == 'true' && needs.detect.outputs.gen == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - name: Generate into temp dir
+        run: |
+          out="$(mktemp -d)"
+          buf generate --output "$out"
+          find "$out" -type f | head -n 20
+
+  compile-generated:
+    name: Compile generated stubs
+    needs: detect
+    if: needs.detect.outputs.buf == 'true' && needs.detect.outputs.gen == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Generate stubs
+        run: buf generate
+      - name: Compile generated Go packages
+        run: |
+          go mod init github.com/NgMinPhuc/Interview-proto
+          go mod tidy
+          go build ./gen/go/...
+      - name: Compile Go consumer with go_package_prefix override
+        run: |
+          consumer_dir="$(mktemp -d)"
+          consumer_cfg="${consumer_dir}/buf.gen.yaml"
+          cat <<'EOF' > "$consumer_cfg"
+          version: v2
+          managed:
+            enabled: true
+            override:
+              - file_option: go_package_prefix
+                value: github.com/example/interview-service/gen/proto
+          plugins:
+            - remote: buf.build/protocolbuffers/go:v1.36.12
+              out: gen/proto
+              opt:
+                - paths=source_relative
+            - remote: buf.build/grpc/go:v1.5.1
+              out: gen/proto
+              opt:
+                - paths=source_relative
+          EOF
+          buf generate --template "$consumer_cfg" --output "$consumer_dir"
+          cd "$consumer_dir"
+          go mod init github.com/example/interview-service
+          go mod tidy
+          go build ./gen/proto/...
+      - name: Import generated Python modules
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --no-cache-dir grpcio protobuf
+          .venv/bin/python - <<'EOF'
+          import importlib
+          import pathlib
+          import sys
+
+          root = pathlib.Path("gen/python").resolve()
+          sys.path.insert(0, str(root))
+
+          expected_packages = {"common", "identity", "interview", "ai", "cv"}
+          found_packages = set()
+          imported = []
+
+          for path in sorted(root.rglob("*.py")):
+              if not (path.name.endswith("_pb2.py") or path.name.endswith("_pb2_grpc.py")):
+                  continue
+              rel = path.relative_to(root).with_suffix("")
+              mod_name = ".".join(rel.parts)
+              found_packages.add(rel.parts[0])
+              importlib.import_module(mod_name)
+              imported.append(mod_name)
+
+          missing = expected_packages - found_packages
+          if missing:
+              raise SystemExit(f"Missing expected generated packages: {sorted(missing)}")
+          if not imported:
+              raise SystemExit("No generated *_pb2.py or *_pb2_grpc.py modules found")
+
+          print(f"Imported {len(imported)} Python modules across {sorted(found_packages)}:")
+          for name in imported:
+              print(f"  - {name}")
+          EOF
+
+  compose:
+    name: compose config
+    needs: detect
+    if: needs.detect.outputs.compose == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate compose profiles
+        run: |
+          docker compose -f deploy/compose.yaml --profile infra config -q
+          docker compose -f deploy/compose.yaml --profile full config -q

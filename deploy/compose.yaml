@@ -1,0 +1,190 @@
+# Shared Docker Compose stack for local development and single-EC2 production (ADR-0002).
+#
+# Profiles:
+#   infra — Traefik, ParadeDB, and Jaeger only (usable before app images exist)
+#   full  — Full stack (infra + identity, interview, ai, cv)
+#
+# Examples:
+#   docker compose -f deploy/compose.yaml --profile infra up -d
+#   docker compose -f deploy/compose.yaml --profile full up -d
+#
+# SECURITY: The fallback values below (POSTGRES_PASSWORD, IDENTITY_DB_PASSWORD,
+# INTERVIEW_DB_PASSWORD, AI_DB_PASSWORD, CV_DB_PASSWORD, CV_ENCRYPTION_KEY) are
+# strictly for local development and CI validation. Production EC2 deployments
+# MUST override all passwords and CV_ENCRYPTION_KEY via a secure .env file.
+
+services:
+  traefik:
+    image: traefik:v3.2
+    profiles: ["infra", "full"]
+    ports:
+      - "${TRAEFIK_HTTP_PORT:-80}:80"
+      - "${TRAEFIK_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
+      - ./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+      # Production TLS (ACME): mount a persistent volume for acme.json
+      # - traefik_acme:/letsencrypt
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend
+    restart: unless-stopped
+
+  paradedb:
+    image: ${PARADEDB_IMAGE:-paradedb/paradedb:0.27.1-pg17}
+    profiles: ["infra", "full"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}
+      POSTGRES_DB: postgres
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-dev_identity_pw}
+      INTERVIEW_DB_PASSWORD: ${INTERVIEW_DB_PASSWORD:-dev_interview_pw}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:-dev_ai_pw}
+      CV_DB_PASSWORD: ${CV_DB_PASSWORD:-dev_cv_pw}
+    volumes:
+      - paradedb_data:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    profiles: ["infra", "full"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
+    networks:
+      - backend
+    restart: unless-stopped
+
+  identity:
+    image: ${IDENTITY_IMAGE:-ghcr.io/ngminphuc/identity-service:dev}
+    profiles: ["full"]
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      GRPC_PORT: "8101"
+      DB_URL: jdbc:postgresql://paradedb:5432/identity
+      DB_USER: identity_app
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-dev_identity_pw}
+      INTERVIEW_GRPC_ADDR: interview:8102
+      CV_GRPC_ADDR: cv:8104
+      JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private.pem
+      JWT_KEY_ID: ${JWT_KEY_ID:-identity-2026-11}
+      # BCrypt hashes; empty disables that service client (IssueServiceToken rejects it).
+      SERVICE_CLIENT_INTERVIEW_SECRET_HASH: ${SERVICE_CLIENT_INTERVIEW_SECRET_HASH:-}
+      SERVICE_CLIENT_CV_SECRET_HASH: ${SERVICE_CLIENT_CV_SECRET_HASH:-}
+      SERVICE_CLIENT_AI_SECRET_HASH: ${SERVICE_CLIENT_AI_SECRET_HASH:-}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      ADMIN_BOOTSTRAP_PASSWORD_HASH: ${ADMIN_BOOTSTRAP_PASSWORD_HASH:-}
+      ADMIN_BOOTSTRAP_DISPLAY_NAME: ${ADMIN_BOOTSTRAP_DISPLAY_NAME:-Administrator}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_SERVICE_NAME: identity-service
+    volumes:
+      - ./secrets/jwt_private.pem:/run/secrets/jwt_private.pem:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8001/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    depends_on:
+      paradedb:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - backend
+    restart: unless-stopped
+
+  interview:
+    image: ${INTERVIEW_IMAGE:-ghcr.io/ngminphuc/interview-service:dev}
+    profiles: ["full"]
+    environment:
+      GRPC_PORT: "8102"
+      DATABASE_URL: postgres://interview_app:${INTERVIEW_DB_PASSWORD:-dev_interview_pw}@paradedb:5432/interview?sslmode=disable
+      IDENTITY_GRPC_ADDR: identity:8101
+      AI_GRPC_ADDR: ai:8103
+      CV_GRPC_ADDR: cv:8104
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_SERVICE_NAME: interview-service
+    depends_on:
+      paradedb:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - backend
+    restart: unless-stopped
+
+  ai:
+    image: ${AI_IMAGE:-ghcr.io/ngminphuc/ai-service:dev}
+    profiles: ["full"]
+    environment:
+      GRPC_PORT: "8103"
+      DATABASE_URL: postgresql://ai_app:${AI_DB_PASSWORD:-dev_ai_pw}@paradedb:5432/ai
+      IDENTITY_GRPC_ADDR: identity:8101
+      SKILLS_TAXONOMY_PATH: /app/taxonomy/skills.yaml
+      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      JEV_API_URL: ${JEV_API_URL:-}
+      JEV_API_KEY: ${JEV_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_SERVICE_NAME: ai-service
+    volumes:
+      - ../taxonomy/skills.yaml:/app/taxonomy/skills.yaml:ro
+    depends_on:
+      paradedb:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - backend
+    restart: unless-stopped
+
+  cv:
+    image: ${CV_IMAGE:-ghcr.io/ngminphuc/cv-service:dev}
+    profiles: ["full"]
+    environment:
+      GRPC_PORT: "8104"
+      DATABASE_URL: postgresql://cv_app:${CV_DB_PASSWORD:-dev_cv_pw}@paradedb:5432/cv
+      IDENTITY_GRPC_ADDR: identity:8101
+      AI_GRPC_ADDR: ai:8103
+      SKILLS_TAXONOMY_PATH: /app/taxonomy/skills.yaml
+      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:-dev-insecure-32-byte-key-replace}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      JEV_API_URL: ${JEV_API_URL:-}
+      JEV_API_KEY: ${JEV_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_SERVICE_NAME: cv-service
+    volumes:
+      - ../taxonomy/skills.yaml:/app/taxonomy/skills.yaml:ro
+    depends_on:
+      paradedb:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - backend
+    restart: unless-stopped
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  paradedb_data:
+  # traefik_acme:
