@@ -1,0 +1,22 @@
+# Generated protobuf/gRPC code
+gen/
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Local environment files
+.env
+.env.local
