@@ -19,6 +19,8 @@ http:
     # duplicate Access-Control-Allow-Origin headers and break browser CORS.
     cors:
       headers:
+        accessControlAllowOriginList:
+          - "*"
         accessControlAllowMethods:
           - POST
           - OPTIONS
@@ -39,8 +41,6 @@ http:
 
     grpc-web:
       grpcWeb:
-        # SECURITY: Replace "*" with explicit frontend origin(s) in production
-        # (e.g., "https://app.example.com").
         allowOrigins:
           - "*"
 
@@ -73,7 +73,7 @@ http:
         - web
       # tls:
       #   certResolver: letsencrypt
-      rule: "PathPrefix(`/cv.CvService/`) && !PathPrefix(`/cv.CvService/PurgeUser`) && !PathPrefix(`/cv.CvService/PushSessionEvidence`) && !PathPrefix(`/cv.CvService/GetProfile`)"
+      rule: "PathPrefix(`/cv.CvService/`) && !PathPrefix(`/cv.CvService/PurgeUser`) && !PathPrefix(`/cv.CvService/PushSessionEvidence`)"
       middlewares:
         - cors
         - grpc-web
