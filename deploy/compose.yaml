@@ -32,6 +32,7 @@ services:
       retries: 5
     networks:
       - backend
+    mem_limit: 256m
     restart: unless-stopped
 
   paradedb:
@@ -55,6 +56,7 @@ services:
       retries: 10
     networks:
       - backend
+    mem_limit: 1g
     restart: unless-stopped
 
   jaeger:
@@ -66,6 +68,7 @@ services:
       - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
     networks:
       - backend
+    mem_limit: 256m
     restart: unless-stopped
 
   identity:
@@ -73,6 +76,7 @@ services:
     profiles: ["full"]
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      JAVA_TOOL_OPTIONS: ${IDENTITY_JAVA_OPTS:--Xms256m -Xmx512m}
       GRPC_PORT: "8101"
       DB_URL: jdbc:postgresql://paradedb:5432/identity
       DB_USER: identity_app
@@ -105,6 +109,7 @@ services:
         condition: service_started
     networks:
       - backend
+    mem_limit: 1g
     restart: unless-stopped
 
   interview:
@@ -130,8 +135,11 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      identity:
+        condition: service_healthy
     networks:
       - backend
+    mem_limit: 256m
     restart: unless-stopped
 
   ai:
@@ -146,6 +154,7 @@ services:
       AWS_REGION: ${AWS_REGION:-ap-southeast-1}
       BEDROCK_RERANK_REGION: ${BEDROCK_RERANK_REGION:-ap-northeast-1}
       CLAUDE_FAST_MODEL_ID: ${CLAUDE_FAST_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}
+      VERIFIER_MODEL_ID: ${VERIFIER_MODEL_ID:-apac.amazon.nova-pro-v1:0}
       BEDROCK_GUARDRAIL_ID: ${AI_BEDROCK_GUARDRAIL_ID:-}
       BEDROCK_GUARDRAIL_VERSION: ${AI_BEDROCK_GUARDRAIL_VERSION:-1}
       EMBED_MODEL_PATH: ${EMBED_MODEL_PATH:-Qwen/Qwen3-Embedding-0.6B}
@@ -162,8 +171,11 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      identity:
+        condition: service_healthy
     networks:
       - backend
+    mem_limit: 3g
     restart: unless-stopped
 
   cv:
@@ -196,8 +208,24 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      identity:
+        condition: service_healthy
     networks:
       - backend
+    mem_limit: 512m
+    restart: unless-stopped
+
+  client:
+    image: ${CLIENT_IMAGE:-ghcr.io/ngminphuc/interview-client:dev}
+    profiles: ["full"]
+    ports:
+      - "${CLIENT_HTTP_PORT:-3000}:80"
+    depends_on:
+      traefik:
+        condition: service_healthy
+    networks:
+      - backend
+    mem_limit: 128m
     restart: unless-stopped
 
 networks:
