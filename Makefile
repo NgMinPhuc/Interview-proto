@@ -5,7 +5,7 @@ BUF              ?= $(shell command -v buf 2>/dev/null || echo "go run github.co
 BREAKING_AGAINST ?= .git#branch=main
 COMPOSE_FILE     ?= deploy/compose.yaml
 
-.PHONY: help lint format format-check breaking generate clean compose-check check
+.PHONY: help lint format format-check breaking generate clean compose-check check server-up server-down server-status
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "; printf "\nUsage: make \033[36m<target>\033[0m\n\n"} \
@@ -35,3 +35,12 @@ clean: ## Remove generated stubs
 	rm -rf gen
 
 check: format-check lint generate compose-check ## Run format-check, lint, generate, and compose-check
+
+server-up: ## Start on-demand demo EC2 instance
+	./deploy/scripts/ec2-control.sh up
+
+server-down: ## Stop on-demand demo EC2 instance
+	./deploy/scripts/ec2-control.sh down
+
+server-status: ## Show on-demand demo EC2 instance state and public IP
+	./deploy/scripts/ec2-control.sh status
