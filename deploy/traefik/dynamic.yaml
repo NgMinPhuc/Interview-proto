@@ -44,6 +44,15 @@ http:
         allowOrigins:
           - "*"
 
+    # Traefik v3.2 grpcWeb does not add `TE: trailers` when translating HTTP/1.1
+    # gRPC-Web to h2c gRPC. gRPC C-core (Python grpcio in CV/AI services)
+    # strictly enforces the gRPC-over-HTTP/2 spec and resets the stream with
+    # `Missing :te header` (HTTP 500 from Traefik) without it.
+    grpc-te-trailers:
+      headers:
+        customRequestHeaders:
+          TE: "trailers"
+
   routers:
     identity-grpc-web:
       entryPoints:
@@ -55,6 +64,7 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: identity-svc
 
     interview-grpc-web:
@@ -66,6 +76,7 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: interview-svc
 
     cv-grpc-web:
@@ -77,6 +88,7 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: cv-svc
 
     ai-admin-grpc-web:
@@ -88,6 +100,7 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: ai-svc
 
   services:

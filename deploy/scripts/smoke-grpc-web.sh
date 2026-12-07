@@ -39,20 +39,29 @@ for path in \
   [[ "$code" == "404" ]] || { echo "FAIL: internal route ${path} returned ${code} instead of 404"; exit 1; }
 done
 
-echo "==> 3. Checking public gRPC-web endpoints respond (unauthenticated -> grpc-status)"
+echo "==> 3. Checking public gRPC-web endpoints respond (unauthenticated -> HTTP 200 + grpc-status)"
 for path in \
   "/identity.IdentityService/Login" \
   "/interview.InterviewService/ListSessions" \
   "/cv.CvService/GetProfile" \
   "/ai.AdminService/ListDocuments"; do
-  headers="$(curl -s -D - -o /dev/null -X POST \
+  headers="$(printf '\x00\x00\x00\x00\x00' | curl -s -D - -o /dev/null -X POST \
     -H 'Content-Type: application/grpc-web+proto' \
     -H 'X-Grpc-Web: 1' \
-    --data-binary $'\x00\x00\x00\x00\x00' \
+    --data-binary @- \
     "${BASE_URL}${path}" | tr -d '\r')"
   http_line="$(echo "$headers" | head -n 1)"
+  http_code="$(echo "$http_line" | awk '{print $2}')"
   grpc_status="$(echo "$headers" | grep -i '^grpc-status:' || true)"
   echo "    POST ${path} -> ${http_line} (${grpc_status:-no grpc-status})"
+  if [[ "$http_code" != "200" ]]; then
+    echo "FAIL: ${path} returned HTTP ${http_code:-unknown} instead of 200"
+    exit 1
+  fi
+  if [[ -z "$grpc_status" ]]; then
+    echo "FAIL: ${path} missing grpc-status header"
+    exit 1
+  fi
 done
 
 echo "==> Smoke routing checks passed. For full Register -> CreateSession -> 1 Turn,"
