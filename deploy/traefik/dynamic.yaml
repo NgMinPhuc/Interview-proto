@@ -54,6 +54,16 @@ http:
           TE: "trailers"
 
   routers:
+    # Web client on the same origin as the API, so the browser's relative
+    # gRPC-web calls reach Traefik. gRPC paths (`/<pkg>.<Name>Service/...`) are
+    # excluded, so internal-only RPCs still get 404 instead of the SPA.
+    client-web:
+      entryPoints:
+        - web
+      rule: "PathPrefix(`/`) && !PathRegexp(`^/[a-z]+\\.[A-Za-z]+Service/`)"
+      priority: 1
+      service: client-svc
+
     identity-grpc-web:
       entryPoints:
         - web
@@ -104,6 +114,11 @@ http:
       service: ai-svc
 
   services:
+    client-svc:
+      loadBalancer:
+        servers:
+          - url: "http://client:80"
+
     identity-svc:
       loadBalancer:
         servers:
