@@ -20,6 +20,9 @@ services:
     ports:
       - "${TRAEFIK_HTTP_PORT:-80}:80"
       - "${TRAEFIK_HTTPS_PORT:-443}:443"
+      # Old client address kept working: :3000 now also lands on Traefik,
+      # which serves the client and the API on one origin.
+      - "${CLIENT_HTTP_PORT:-3000}:80"
     volumes:
       - ./traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
       - ./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro
@@ -218,8 +221,9 @@ services:
   client:
     image: ${CLIENT_IMAGE:-ghcr.io/ngminphuc/interview-client:dev}
     profiles: ["full"]
-    ports:
-      - "${CLIENT_HTTP_PORT:-3000}:80"
+    # No host port: Traefik serves the client (see traefik/dynamic.yaml client-web).
+    expose:
+      - "80"
     depends_on:
       traefik:
         condition: service_healthy
