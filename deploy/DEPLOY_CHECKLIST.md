@@ -1,6 +1,6 @@
 # Single-EC2 On-Demand Demo Checklist (Plan 034)
 
-Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-southeast-1`), **on-demand only** (default STOPPED, no scheduled auto-start), server cost cap **<$20**.
+Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-northeast-1` (Tokyo, instance `i-0320125262fa627d1`)), **on-demand only** (default STOPPED, no scheduled auto-start), server cost cap **<$20**.
 
 ## 1. Status of `AWS_TEST_BUGS.md` (2026-12-02)
 | Bug | Summary | Status |
@@ -50,7 +50,7 @@ Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-southeast-1`
 - Set an AWS Budgets monthly alert at **$20** (80% actual / 100% forecasted) via AWS Console or `aws budgets create-budget`.
 
 ## 6. Estimated Cost (On-Demand Demo)
-| Item | Rate (`ap-southeast-1`) | Est. Demo Usage | Est. Cost |
+| Item | Rate (`ap-northeast-1`) | Est. Demo Usage | Est. Cost |
 |---|---|---|---|
 | EC2 `m7i-flex.large` | ~$0.088/hr (or Free Tier) | ~20 hrs/month on-demand | ~$0–$1.76 |
 | EBS gp3 (30 GB) | ~$0.096/GB-mo | 1 month | ~$2.88 |

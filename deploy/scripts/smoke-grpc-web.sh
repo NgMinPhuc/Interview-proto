@@ -44,7 +44,7 @@ for path in \
   "/identity.IdentityService/Login" \
   "/interview.InterviewService/ListSessions" \
   "/cv.CvService/GetProfile" \
-  "/ai.AdminService/ListDocuments"; do
+  "/ai.AdminService/ListCards"; do
   headers="$(printf '\x00\x00\x00\x00\x00' | curl -s -D - -o /dev/null -X POST \
     -H 'Content-Type: application/grpc-web+proto' \
     -H 'X-Grpc-Web: 1' \

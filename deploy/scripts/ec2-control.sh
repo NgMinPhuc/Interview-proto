@@ -10,13 +10,13 @@
 #   ./deploy/scripts/ec2-control.sh delete-schedules [--confirm]
 #
 # Environment:
-#   EC2_INSTANCE_ID  Target EC2 instance ID (default: i-0b31c8e42d0c63c74)
-#   AWS_REGION       AWS region (default: ap-southeast-1)
+#   EC2_INSTANCE_ID  Target EC2 instance ID (default: i-0320125262fa627d1)
+#   AWS_REGION       AWS region (default: ap-northeast-1)
 
 set -euo pipefail
 
-INSTANCE_ID="${EC2_INSTANCE_ID:-i-0b31c8e42d0c63c74}"
-REGION="${AWS_REGION:-ap-southeast-1}"
+INSTANCE_ID="${EC2_INSTANCE_ID:-i-0320125262fa627d1}"
+REGION="${AWS_REGION:-ap-northeast-1}"
 LEGACY_SCHEDULES=("thesis-demo-start-12pm" "thesis-demo-stop-18pm")
 
 require_aws() {
