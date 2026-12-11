@@ -158,6 +158,8 @@ services:
       CLAUDE_FAST_MODEL_ID: ${CLAUDE_FAST_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}
       VERIFIER_MODEL_ID: ${VERIFIER_MODEL_ID:-apac.amazon.nova-pro-v1:0}
       RERANK_MODEL_ID: ${RERANK_MODEL_ID:-amazon.rerank-v1:0}
+      RERANK_PROVIDER: ${RERANK_PROVIDER:-bedrock}
+      RERANK_MODEL_PATH: ${RERANK_MODEL_PATH:-/models/bge-reranker-v2-m3}
       BEDROCK_GUARDRAIL_ID: ${AI_BEDROCK_GUARDRAIL_ID:-}
       BEDROCK_GUARDRAIL_VERSION: ${AI_BEDROCK_GUARDRAIL_VERSION:-1}
       EMBED_MODEL_PATH: ${EMBED_MODEL_PATH:-Qwen/Qwen3-Embedding-0.6B}
@@ -178,7 +180,7 @@ services:
         condition: service_healthy
     networks:
       - backend
-    mem_limit: 3g
+    mem_limit: ${AI_MEM_LIMIT:-4g}
     restart: unless-stopped
 
   cv:
