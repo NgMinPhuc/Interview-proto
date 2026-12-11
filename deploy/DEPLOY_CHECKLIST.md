@@ -56,4 +56,4 @@ Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-northeast-1`
 | EBS gp3 (30 GB) | ~$0.096/GB-mo | 1 month | ~$2.88 |
 | Public IPv4 (when running) | $0.005/hr | ~20 hrs | ~$0.10 |
 | **Server subtotal** | | | **~$3–$5 (< $20 cap)** |
-| Bedrock API (Haiku 4.5, Nova Pro, Cohere, Guardrails) | Pay-per-token | Small smoke/demo (`LLM_DAILY_BUDGET_USD=5.0`) | Tracked separately (NFR4) |
+| Bedrock API (Haiku 4.5, gpt-oss-120b verifier, Amazon Rerank, Guardrails) | Pay-per-token | Small smoke/demo (`LLM_DAILY_BUDGET_USD=5.0`) | Tracked separately (NFR4) |
