@@ -1,6 +1,6 @@
 # Single-EC2 On-Demand Demo Checklist (Plan 034)
 
-Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-northeast-1` (Tokyo, instance `i-0320125262fa627d1`)), **on-demand only** (default STOPPED, no scheduled auto-start), server cost cap **<$20**.
+Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-southeast-2` (Sydney, instance `i-0ad6f4b5cdf396065`)), **on-demand only** (default STOPPED, no scheduled auto-start), server cost cap **<$20**.
 
 ## 1. Status of `AWS_TEST_BUGS.md` (2026-12-02)
 | Bug | Summary | Status |
@@ -9,7 +9,7 @@ Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-northeast-1`
 | Bug 2 | `ai` missing `/models/Qwen3-Embedding-0.6B` | Fixed (`EMBED_MODEL_PATH=Qwen/Qwen3-Embedding-0.6B`, `HF_HOME=/models/hf_cache`, volume `ai_models`) |
 | Bug 3 | `interview` did not auto-migrate DB | Fixed (`AUTO_MIGRATE=true`) |
 | Bug 4 | `claude-haiku-5-5` AccessDenied | Fixed (`CLAUDE_FAST_MODEL_ID=global.anthropic.claude-haiku-4-5-20251001-v1:0`) |
-| Bug 5 | Cohere Rerank missing in `ap-southeast-1` | Fixed (`BEDROCK_RERANK_REGION=ap-northeast-1`) |
+| Bug 5 | Cohere Rerank missing in `ap-southeast-1` | Fixed (`RERANK_PROVIDER=local`) |
 | Bug 6 | `t3.large` not Free Tier eligible | Fixed (use `m7i-flex.large`, 2 vCPU, 8 GB RAM) |
 | Bug 7 | GHCR private (403) | Mitigated: `docker login ghcr.io` with PAT (`read:packages`) on EC2 |
 | Bug 8 | `client` missing from compose | Fixed (`client` service added under `--profile full`) |
@@ -26,7 +26,7 @@ Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-northeast-1`
 - **Total limit**: ~6.4 GB (leaves ~1.2 GB headroom for OS + Docker).
 
 ## 3. Pre-Flight on EC2
-1. Verify IAM Instance Role (`thesis-demo-ec2-role`) has Bedrock InvokeModel/Converse/ApplyGuardrail (`ap-southeast-1` + `ap-northeast-1` for Cohere Rerank) and SSM permissions. Leave `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` empty in `deploy/.env`.
+1. Verify IAM Instance Role (`thesis-demo-ec2-role`) has Bedrock InvokeModel/Converse/ApplyGuardrail (`ap-southeast-2`) and SSM permissions. Leave `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` empty in `deploy/.env`.
 2. Copy `deploy/.env.example` to `deploy/.env` and replace every `[SECRET - MUST REPLACE IN PROD]`:
    - Postgres + per-service DB passwords
    - `CV_ENCRYPTION_KEY` (`openssl rand -hex 32`)
@@ -50,7 +50,7 @@ Target: 1 EC2 CPU instance (`m7i-flex.large`, 2 vCPU, 8 GB RAM, `ap-northeast-1`
 - Set an AWS Budgets monthly alert at **$20** (80% actual / 100% forecasted) via AWS Console or `aws budgets create-budget`.
 
 ## 6. Estimated Cost (On-Demand Demo)
-| Item | Rate (`ap-northeast-1`) | Est. Demo Usage | Est. Cost |
+| Item | Rate (`ap-southeast-2`) | Est. Demo Usage | Est. Cost |
 |---|---|---|---|
 | EC2 `m7i-flex.large` | ~$0.088/hr (or Free Tier) | ~20 hrs/month on-demand | ~$0–$1.76 |
 | EBS gp3 (30 GB) | ~$0.096/GB-mo | 1 month | ~$2.88 |
