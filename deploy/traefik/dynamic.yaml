@@ -19,6 +19,8 @@ http:
     # duplicate Access-Control-Allow-Origin headers and break browser CORS.
     cors:
       headers:
+        accessControlAllowOriginList:
+          - "*"
         accessControlAllowMethods:
           - POST
           - OPTIONS
@@ -39,12 +41,29 @@ http:
 
     grpc-web:
       grpcWeb:
-        # SECURITY: Replace "*" with explicit frontend origin(s) in production
-        # (e.g., "https://app.example.com").
         allowOrigins:
           - "*"
 
+    # Traefik v3.2 grpcWeb does not add `TE: trailers` when translating HTTP/1.1
+    # gRPC-Web to h2c gRPC. gRPC C-core (Python grpcio in CV/AI services)
+    # strictly enforces the gRPC-over-HTTP/2 spec and resets the stream with
+    # `Missing :te header` (HTTP 500 from Traefik) without it.
+    grpc-te-trailers:
+      headers:
+        customRequestHeaders:
+          TE: "trailers"
+
   routers:
+    # Web client on the same origin as the API, so the browser's relative
+    # gRPC-web calls reach Traefik. gRPC paths (`/<pkg>.<Name>Service/...`) are
+    # excluded, so internal-only RPCs still get 404 instead of the SPA.
+    client-web:
+      entryPoints:
+        - web
+      rule: "PathPrefix(`/`) && !PathRegexp(`^/[a-z]+\\.[A-Za-z]+Service/`)"
+      priority: 1
+      service: client-svc
+
     identity-grpc-web:
       entryPoints:
         - web
@@ -55,6 +74,7 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: identity-svc
 
     interview-grpc-web:
@@ -66,6 +86,7 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: interview-svc
 
     cv-grpc-web:
@@ -73,10 +94,11 @@ http:
         - web
       # tls:
       #   certResolver: letsencrypt
-      rule: "PathPrefix(`/cv.CvService/`) && !PathPrefix(`/cv.CvService/PurgeUser`) && !PathPrefix(`/cv.CvService/PushSessionEvidence`) && !PathPrefix(`/cv.CvService/GetProfile`)"
+      rule: "PathPrefix(`/cv.CvService/`) && !PathPrefix(`/cv.CvService/PurgeUser`) && !PathPrefix(`/cv.CvService/PushSessionEvidence`)"
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: cv-svc
 
     ai-admin-grpc-web:
@@ -88,9 +110,15 @@ http:
       middlewares:
         - cors
         - grpc-web
+        - grpc-te-trailers
       service: ai-svc
 
   services:
+    client-svc:
+      loadBalancer:
+        servers:
+          - url: "http://client:80"
+
     identity-svc:
       loadBalancer:
         servers:

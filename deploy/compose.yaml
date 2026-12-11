@@ -20,6 +20,9 @@ services:
     ports:
       - "${TRAEFIK_HTTP_PORT:-80}:80"
       - "${TRAEFIK_HTTPS_PORT:-443}:443"
+      # Old client address kept working: :3000 now also lands on Traefik,
+      # which serves the client and the API on one origin.
+      - "${CLIENT_HTTP_PORT:-3000}:80"
     volumes:
       - ./traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
       - ./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro
@@ -32,6 +35,7 @@ services:
       retries: 5
     networks:
       - backend
+    mem_limit: 256m
     restart: unless-stopped
 
   paradedb:
@@ -55,6 +59,7 @@ services:
       retries: 10
     networks:
       - backend
+    mem_limit: 1g
     restart: unless-stopped
 
   jaeger:
@@ -66,6 +71,7 @@ services:
       - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
     networks:
       - backend
+    mem_limit: 256m
     restart: unless-stopped
 
   identity:
@@ -73,6 +79,7 @@ services:
     profiles: ["full"]
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      JAVA_TOOL_OPTIONS: ${IDENTITY_JAVA_OPTS:--Xms256m -Xmx512m}
       GRPC_PORT: "8101"
       DB_URL: jdbc:postgresql://paradedb:5432/identity
       DB_USER: identity_app
@@ -105,6 +112,7 @@ services:
         condition: service_started
     networks:
       - backend
+    mem_limit: 1g
     restart: unless-stopped
 
   interview:
@@ -116,6 +124,13 @@ services:
       IDENTITY_GRPC_ADDR: identity:8101
       AI_GRPC_ADDR: ai:8103
       CV_GRPC_ADDR: cv:8104
+      APP_ENV: ${APP_ENV:-prod}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      JWT_ISSUER: ${JWT_ISSUER:-identity-service}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-interview-platform}
+      # Service token for PushSessionEvidence (CV accepts SERVICE role only).
+      SERVICE_CLIENT_ID: ${INTERVIEW_SERVICE_CLIENT_ID:-interview-service}
+      SERVICE_CLIENT_SECRET: ${INTERVIEW_SERVICE_CLIENT_SECRET:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: interview-service
     depends_on:
@@ -123,34 +138,49 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      identity:
+        condition: service_healthy
     networks:
       - backend
+    mem_limit: 256m
     restart: unless-stopped
 
   ai:
     image: ${AI_IMAGE:-ghcr.io/ngminphuc/ai-service:dev}
     profiles: ["full"]
     environment:
+      APP_ENV: ${APP_ENV:-prod}
       GRPC_PORT: "8103"
       DATABASE_URL: postgresql://ai_app:${AI_DB_PASSWORD:-dev_ai_pw}@paradedb:5432/ai
       IDENTITY_GRPC_ADDR: identity:8101
       SKILLS_TAXONOMY_PATH: /app/taxonomy/skills.yaml
-      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      AWS_REGION: ${AWS_REGION:-ap-northeast-1}
+      CLAUDE_FAST_MODEL_ID: ${CLAUDE_FAST_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}
+      VERIFIER_MODEL_ID: ${VERIFIER_MODEL_ID:-apac.amazon.nova-pro-v1:0}
+      RERANK_MODEL_ID: ${RERANK_MODEL_ID:-amazon.rerank-v1:0}
+      RERANK_PROVIDER: ${RERANK_PROVIDER:-bedrock}
+      RERANK_MODEL_PATH: ${RERANK_MODEL_PATH:-/models/bge-reranker-v2-m3}
+      BEDROCK_GUARDRAIL_ID: ${AI_BEDROCK_GUARDRAIL_ID:-}
+      BEDROCK_GUARDRAIL_VERSION: ${AI_BEDROCK_GUARDRAIL_VERSION:-1}
+      EMBED_MODEL_PATH: ${EMBED_MODEL_PATH:-Qwen/Qwen3-Embedding-0.6B}
+      HF_HOME: /models/hf_cache
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      JEV_API_URL: ${JEV_API_URL:-}
-      JEV_API_KEY: ${JEV_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: ai-service
     volumes:
       - ../taxonomy/skills.yaml:/app/taxonomy/skills.yaml:ro
+      - ai_models:/models
     depends_on:
       paradedb:
         condition: service_healthy
       jaeger:
         condition: service_started
+      identity:
+        condition: service_healthy
     networks:
       - backend
+    mem_limit: ${AI_MEM_LIMIT:-4g}
     restart: unless-stopped
 
   cv:
@@ -162,12 +192,18 @@ services:
       IDENTITY_GRPC_ADDR: identity:8101
       AI_GRPC_ADDR: ai:8103
       SKILLS_TAXONOMY_PATH: /app/taxonomy/skills.yaml
-      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:-dev-insecure-32-byte-key-replace}
-      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      # No insecure fallback: CV refuses to start unless this is a valid 32-byte key.
+      CV_ENCRYPTION_KEY: ${CV_ENCRYPTION_KEY:-}
+      JWT_EXPECTED_ISSUER: ${JWT_ISSUER:-identity-service}
+      JWT_EXPECTED_AUDIENCE: ${JWT_AUDIENCE:-interview-platform}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-5.0}
+      SUGGEST_DAILY_LIMIT_PER_USER: ${SUGGEST_DAILY_LIMIT_PER_USER:-10}
+      CLAUDE_FAST_MODEL_ID: ${CLAUDE_FAST_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}
+      AWS_REGION: ${AWS_REGION:-ap-northeast-1}
+      BEDROCK_GUARDRAIL_ID: ${CV_BEDROCK_GUARDRAIL_ID:-}
+      BEDROCK_GUARDRAIL_VERSION: ${CV_BEDROCK_GUARDRAIL_VERSION:-1}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      JEV_API_URL: ${JEV_API_URL:-}
-      JEV_API_KEY: ${JEV_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       OTEL_SERVICE_NAME: cv-service
     volumes:
@@ -177,8 +213,25 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      identity:
+        condition: service_healthy
     networks:
       - backend
+    mem_limit: 512m
+    restart: unless-stopped
+
+  client:
+    image: ${CLIENT_IMAGE:-ghcr.io/ngminphuc/interview-client:dev}
+    profiles: ["full"]
+    # No host port: Traefik serves the client (see traefik/dynamic.yaml client-web).
+    expose:
+      - "80"
+    depends_on:
+      traefik:
+        condition: service_healthy
+    networks:
+      - backend
+    mem_limit: 128m
     restart: unless-stopped
 
 networks:
@@ -187,4 +240,5 @@ networks:
 
 volumes:
   paradedb_data:
+  ai_models:
   # traefik_acme:
