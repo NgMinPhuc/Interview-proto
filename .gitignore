@@ -24,3 +24,7 @@ venv/
 # Deploy secrets (keep the directory, ignore its contents)
 deploy/secrets/*
 !deploy/secrets/.gitkeep
+.env.*
+!.env.example
+*.pem
+*.key
