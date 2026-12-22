@@ -11,12 +11,12 @@
 #
 # Environment:
 #   EC2_INSTANCE_ID  Target EC2 instance ID (default: i-0320125262fa627d1)
-#   AWS_REGION       AWS region (default: ap-northeast-1)
+#   AWS_REGION       AWS region (default: ap-southeast-2)
 
 set -euo pipefail
 
 INSTANCE_ID="${EC2_INSTANCE_ID:-i-0320125262fa627d1}"
-REGION="${AWS_REGION:-ap-northeast-1}"
+REGION="${AWS_REGION:-ap-southeast-2}"
 LEGACY_SCHEDULES=("thesis-demo-start-12pm" "thesis-demo-stop-18pm")
 
 require_aws() {
