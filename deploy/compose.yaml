@@ -126,6 +126,8 @@ services:
       CV_GRPC_ADDR: cv:8104
       APP_ENV: ${APP_ENV:-prod}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      # Encrypts session state (it contains CV passages); empty = stored plain.
+      INTERVIEW_ENCRYPTION_KEY: ${INTERVIEW_ENCRYPTION_KEY:-}
       JWT_ISSUER: ${JWT_ISSUER:-identity-service}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-interview-platform}
       # Service token for PushSessionEvidence (CV accepts SERVICE role only).
