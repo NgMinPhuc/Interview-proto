@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Generate taxonomy/skills.yaml deterministically from docs/data/taxonomy/ and kb/INDEX.tsv.
 
+skills.yaml has since been extended by hand, so running this again drops those skills.
+Write to another file with --output and merge.
+
 Python 3.11 stdlib-only. Re-running with the same inputs produces byte-identical output.
 
 Usage:
