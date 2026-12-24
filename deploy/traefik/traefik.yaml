@@ -10,6 +10,10 @@
 entryPoints:
   web:
     address: ":80"
+    # The default of 60s cuts off 5 MB CV uploads on slow connections.
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
     # Production EC2 TLS: redirect all HTTP traffic to HTTPS
     # http:
     #   redirections:
@@ -19,6 +23,9 @@ entryPoints:
     #       permanent: true
   websecure:
     address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
 
 # Production EC2 TLS (ACME / Let's Encrypt):
 # certificatesResolvers:
